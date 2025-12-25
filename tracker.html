@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MotoTrack — Rastreador con Mapa y Resumen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <style>
+    :root {
+      --bg: #0b0f1a;
+      --bg-grad: radial-gradient(1400px 900px at 80% -20%, rgba(73,94,255,.15), rgba(30,35,70,0)) fixed,
+                 radial-gradient(1000px 600px at -20% 0%, rgba(30,215,96,.12), rgba(10,12,24,0)) fixed,
+                 #0b0f1a;
+      --card: #11162a;
+      --card2: #0f1426;
+      --text: #e6ecff;
+      --muted: #a6b1d7;
+      --primary: #5a7bff;
+      --accent: #2fe27b;
+      --danger: #ff6062;
+      --warn: #ffc04d;
+      --line: #232a49;
+      --chip: #1a2140;
+      --shadow: 0 14px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.04);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", sans-serif; background: var(--bg-grad); color: var(--text); }
+    .container { max-width: 1180px; margin: 26px auto 80px; padding: 0 18px; }
+
+    /* AppBar */
+    .appbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), #7aa0ff); box-shadow: 0 8px 22px rgba(90,123,255,.4), inset 0 1px 0 rgba(255,255,255,.12); position: relative; }
+    .logo::after { content: ''; position: absolute; inset: 9px; border-radius: 8px; background: conic-gradient(from 210deg, rgba(255,255,255,.7), rgba(255,255,255,.1)); mix-blend-mode: overlay; }
+    .brand h1 { font-size: 1.3rem; margin: 0; letter-spacing: .3px; font-weight: 800; }
+    .brand .sub { color: var(--muted); font-weight: 600; font-size: .9rem; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { border-radius: 999px; padding: 8px 12px; background: var(--chip); border: 1px solid var(--line); box-shadow: var(--shadow); font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+    .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: #8fa2ff; box-shadow: 0 0 0 3px rgba(143,162,255,.12); }
+    .chip.ok { color: #dfffe9; border-color: rgba(47,226,123,.4); background: rgba(47,226,123,.12); }
+    .chip.warn { color: #fff3d6; border-color: rgba(255,192,77,.35); background: rgba(255,192,77,.12); }
+    .chip.bad { color: #ffd6d6; border-color: rgba(255,96,98,.35); background: rgba(255,96,98,.12); }
+
+    .grid { display: grid; grid-template-columns: 1.25fr .75fr; gap: 18px; }
+    @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+
+    .card { background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0)); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; backdrop-filter: blur(2px); }
+    .card header { padding: 12px 16px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0)); display: flex; align-items: center; justify-content: space-between; }
+    .card header h2 { margin: 0; font-size: 1.02rem; color: var(--muted); font-weight: 700; letter-spacing: .2px; }
+    .card .content { padding: 14px; }
+
+    .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    @media (max-width: 860px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat { background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0)); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow); }
+    .stat .label { color: var(--muted); font-size: .82rem; font-weight: 600; letter-spacing: .2px; }
+    .stat .value { font-weight: 800; font-size: 1.25rem; letter-spacing: .2px; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; }
+    button, label.file-btn { background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); color: var(--text); border: 1px solid var(--line); padding: 10px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; transition: .15s ease background, .15s ease transform, .15s ease border-color, .15s box-shadow; box-shadow: var(--shadow); }
+    button:hover, label.file-btn:hover { background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.03)); transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .primary { border-color: rgba(90,123,255,.6); background: linear-gradient(180deg, rgba(90,123,255,.35), rgba(90,123,255,.12)); }
+    .accent { border-color: rgba(47,226,123,.6); background: linear-gradient(180deg, rgba(47,226,123,.35), rgba(47,226,123,.12)); }
+    .danger { border-color: rgba(255,96,98,.6); background: linear-gradient(180deg, rgba(255,96,98,.35), rgba(255,96,98,.12)); }
+    .ghost { background: transparent; border-color: var(--line); }
+
+    #leafletMap { width: 100%; height: 360px; border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+    .map-controls { display: flex; gap: 8px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    th, td { padding: 10px 10px; border-bottom: 1px dashed var(--line); }
+    thead th { position: sticky; top: 0; background: linear-gradient(180deg, #0f1426, #0c1222); z-index: 1; text-align: left; color: var(--muted); font-weight: 700; }
+    tbody tr:nth-child(even) { background: rgba(255,255,255,.02); }
+    tbody tr:hover { background: rgba(255,255,255,.04); }
+    .table-wrap { max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+
+    .note { color: var(--muted); font-size: .92rem; margin: 12px 2px; }
+    .hint { color: #a8ffcf; }
+    .error { color: #ffb3b3; }
+    .success { color: #c1ffd9; }
+
+    .trip { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center; }
+    @media (max-width: 720px) { .trip { grid-template-columns: 1fr; } }
+    .trip .box { background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0)); border: 1px solid var(--line); border-radius: 12px; padding: 16px; text-align: center; box-shadow: var(--shadow); }
+    .trip .box .label { color: var(--muted); font-size: .9rem; font-weight: 600; }
+    .trip .box .value { font-size: 1.8rem; font-weight: 800; }
+
+    .summary-controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+    .summary { display:grid; grid-template-columns: 1fr 2fr; gap:12px; }
+    @media (max-width: 1024px) { .summary { grid-template-columns: 1fr; } }
+    .summary .box { background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0)); border: 1px solid var(--line); border-radius: 12px; padding: 12px; box-shadow: var(--shadow); }
+    .summary .box .title { color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+    #spark { width: 100%; height: 132px; display: block; border-radius: 10px; }
+    input[type="date"] { background: #0e1530; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-weight: 600; box-shadow: var(--shadow); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="appbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>MotoTrack</h1>
+          <div class="sub">Seguimiento con mapa y resumen</div>
+        </div>
+      </div>
+      <div class="chips">
+        <span id="chipTracking" class="chip"><span class="dot"></span>Seguimiento: Inactivo</span>
+        <span id="chipRide" class="chip"><span class="dot"></span>Carrera: Inactiva</span>
+        <span id="chipAccuracy" class="chip"><span class="dot"></span>Precisión: - m</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <header>
+          <h2>Panel</h2>
+        </header>
+        <div class="content">
+          <div class="stats">
+            <div class="stat">
+              <div class="label">Distancia</div>
+              <div class="value"><span id="distanceKm">0.000</span> km</div>
+            </div>
+            <div class="stat">
+              <div class="label">Velocidad</div>
+              <div class="value"><span id="speedKmh">0.0</span> km/h</div>
+            </div>
+            <div class="stat">
+              <div class="label">Tiempo</div>
+              <div class="value"><span id="elapsed">00:00:00</span></div>
+            </div>
+            <div class="stat">
+              <div class="label">Puntos</div>
+              <div class="value"><span id="pointsCount">0</span></div>
+            </div>
+            <div class="stat">
+              <div class="label">Precisión actual</div>
+              <div class="value"><span id="accuracy">-</span> m</div>
+            </div>
+          </div>
+
+          <div style="height: 12px"></div>
+
+          <div class="controls">
+            <button id="startBtn" class="primary">Iniciar</button>
+            <button id="pauseBtn" class="ghost" disabled>Pausar</button>
+            <button id="stopBtn" class="danger" disabled>Detener</button>
+            <button id="exportJsonBtn" class="ghost" disabled>Exportar JSON</button>
+            <button id="exportGpxBtn" class="ghost" disabled>Exportar GPX</button>
+            <label class="file-btn" title="Importar recorrido en JSON">
+              Importar JSON
+              <input type="file" id="importJsonInput" accept="application/json" style="display:none" />
+            </label>
+          </div>
+
+          <p id="status" class="note">Pulsa Iniciar y permite el acceso a la ubicación. <span class="hint">Mantén la pantalla encendida para mejor precisión.</span></p>
+        </div>
+      </section>
+
+      <section class="card">
+        <header>
+          <h2>Mapa</h2>
+          <div class="map-controls">
+            <button id="focusBoliviaBtn" class="ghost">Bolivia</button>
+            <button id="focusSczBtn" class="ghost">Santa Cruz</button>
+            <button id="focusMeBtn" class="ghost">Mi ubicación</button>
+          </div>
+        </header>
+        <div class="content">
+          <div id="leafletMap"></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:16px">
+      <header>
+        <h2>Carrera</h2>
+      </header>
+      <div class="content">
+        <div class="controls" style="margin-bottom:10px">
+          <button id="startRideBtn" class="accent">Iniciar carrera</button>
+          <button id="endRideBtn" class="danger" disabled>Finalizar carrera</button>
+        </div>
+        <div class="trip">
+          <div class="box">
+            <div class="label">Distancia de la carrera</div>
+            <div class="value"><span id="rideDistanceKm">0.000</span> km</div>
+          </div>
+          <div class="box">
+            <div class="label">Tiempo de la carrera</div>
+            <div class="value"><span id="rideElapsed">00:00:00</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <header>
+        <h2>Resumen</h2>
+      </header>
+      <div class="content">
+        <div class="summary-controls">
+          <button id="rangeDay" class="ghost">Día</button>
+          <button id="rangeWeek" class="ghost">Semana</button>
+          <button id="rangeMonth" class="ghost">Mes</button>
+          <input type="date" id="rangeDate" />
+          <button id="highlightOnMapBtn" class="primary" disabled>Resaltar en el mapa</button>
+        </div>
+        <div class="summary">
+          <div class="box">
+            <div class="title">Acumulado</div>
+            <div>Distancia: <strong><span id="sumDistance">0.000</span> km</strong></div>
+            <div>Duración: <strong><span id="sumDuration">00:00:00</span></strong></div>
+            <div>Carreras: <strong><span id="sumCount">0</span></strong></div>
+          </div>
+          <div class="box">
+            <div class="title">Línea de actividad</div>
+            <canvas id="spark" width="700" height="132"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <header>
+        <h2>Puntos capturados</h2>
+      </header>
+      <div class="content">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Hora</th>
+                <th>Lat</th>
+                <th>Lon</th>
+                <th>Vel (km/h)</th>
+                <th>Precisión (m)</th>
+                <th>Δdist (m)</th>
+              </tr>
+            </thead>
+            <tbody id="pointsTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <header>
+        <h2>Historial de carreras</h2>
+      </header>
+      <div class="content">
+        <div class="controls" style="margin-bottom:10px">
+          <button id="exportRidesCsvBtn" class="ghost" disabled>Exportar historial (CSV)</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Inicio</th>
+                <th>Fin</th>
+                <th>Distancia (km)</th>
+                <th>Duración</th>
+              </tr>
+            </thead>
+            <tbody id="ridesTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <p class="note">Consejos: activa el GPS de alta precisión. Evita obstrucciones (túneles/edificios) y mantén el móvil con buena visibilidad del cielo. La precisión y velocidad dependen del dispositivo.</p>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js"></script>
+</body>
+</html>
